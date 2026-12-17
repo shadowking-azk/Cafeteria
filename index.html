@@ -97,7 +97,7 @@ const hoy=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()
 const cart={};
 
 HORAS.forEach(h=>{const o=document.createElement("option");o.value=o.textContent=h;$("hora").appendChild(o)});
-if(HORAS.length===1){$("slotWrap").innerHTML='<h2>Hora de recogida</h2><div class="msg">'+HORAS[0]+'</div>'}
+if(HORAS.length===1){$("slotWrap").innerHTML='<h2>Hora de recogida</h2><div class="msg">'+HORAS[0]+'</div><select id="hora" class="hide"><option>'+HORAS[0]+'</option></select>'}
 
 let cat="";
 MENU.forEach(m=>{
