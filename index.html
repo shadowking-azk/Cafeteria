@@ -36,6 +36,7 @@ input,select{font:inherit;width:100%;padding:10px;border-radius:10px;border:1px 
 <body>
 <main>
 <h1>🥪 Cafetería del cole</h1>
+<div id="diag"></div>
 <p class="mut">Reserva tu bocadillo o combo y recógelo a la hora indicada.</p>
 <div class="tabs"><button class="on" id="t1">Reservar</button><button id="t2">Personal</button></div>
 
@@ -44,8 +45,7 @@ input,select{font:inherit;width:100%;padding:10px;border-radius:10px;border:1px 
   <h2>Tu nombre</h2>
   <input id="nombre" maxlength="60" placeholder="Nombre y curso (ej. Lucía, 3ºB)" autocomplete="name">
   <div id="slotWrap"><h2>Hora de recogida</h2><select id="hora"></select></div>
-
- <div class="bar"><div id="msg"></div><div class="tot"><span>Total</span><span id="tot">0,00 €</span></div><button class="p" id="go" style="width:100%">Reservar</button></div>
+  <div class="bar"><div id="msg"></div><div class="tot"><span>Total</span><span id="tot">0,00 €</span></div><button class="p" id="go" style="width:100%">Reservar</button></div>
 </section>
 
 <section id="v2" class="hide">
@@ -65,8 +65,8 @@ input,select{font:inherit;width:100%;padding:10px;border-radius:10px;border:1px 
 
 <script>
 // ===== CONFIGURACIÓN (edita aquí) =====
-const SUPABASE_URL = "https://pwcsfaycxnzbjacfkiuf.supabase.co/rest/v1/";
-const SUPABASE_KEY = "sb_publishable_hyeTr5MP6hfFvyTe0yWfNw_xuoRYCDE";
+const SUPABASE_URL = "PEGA_AQUI_TU_PROJECT_URL";
+const SUPABASE_KEY = "PEGA_AQUI_TU_ANON_PUBLIC_KEY";
 const HORAS = ["11:00 (recreo)"];   // con una sola hora no se muestra selector
 const MENU = [
   {id:"b1",cat:"Bocadillos",n:"Jamón serrano",p:2.50},
@@ -82,7 +82,15 @@ const MENU = [
   {id:"c3",cat:"Combos (bocadillo + bebida)",n:"Combo lomo y queso + batido",p:4.00}
 ];
 // =======================================
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let sb=null;
+(function(){
+  const d=document.getElementById("diag");
+  const fallo=t=>{d.innerHTML="";const e=document.createElement("div");e.className="msg err";e.textContent=t;d.appendChild(e)};
+  if(typeof supabase==="undefined"){fallo("No se pudo cargar la librería de Supabase (¿sin internet o bloqueada?).");return}
+  if(SUPABASE_URL.includes("PEGA_AQUI")||SUPABASE_KEY.includes("PEGA_AQUI")){fallo("Falta pegar la URL o la clave de Supabase en index.html.");return}
+  if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(SUPABASE_URL)){fallo("La URL de Supabase tiene un formato raro: debe ser https://xxxx.supabase.co sin nada más.");return}
+  try{sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY)}catch(e){fallo("Error al conectar con Supabase: "+e.message)}
+})();
 const $=id=>document.getElementById(id);
 const eur=n=>Number(n).toFixed(2).replace(".",",")+" €";
 const hoy=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
@@ -114,11 +122,13 @@ $("go").onclick=async()=>{
   const items=MENU.filter(m=>cart[m.id]>0).map(m=>({id:m.id,nombre:m.n,cant:cart[m.id],precio:m.p}));
   if(!nombre){aviso($("msg"),"Escribe tu nombre para reservar.","err");return}
   if(!items.length){aviso($("msg"),"Elige al menos un bocadillo, bebida o combo.","err");return}
+  if(!sb){aviso($("msg"),"La app no está conectada a Supabase. Mira el aviso rojo de arriba.","err");return}
   $("go").disabled=true;
-  const {error}=await sb.from("reservas").insert({nombre,items,total:Math.round(total()*100)/100,hora:$("hora").value});
-  if(error){aviso($("msg"),"No se pudo guardar la reserva. Inténtalo de nuevo.","err")}
+  let error=null;
+  try{({error}=await sb.from("reservas").insert({nombre,items,total:Math.round(total()*100)/100,hora:$("hora").value}))}catch(e){error=e}
+  if(error){aviso($("msg"),"No se pudo guardar: "+(error.message||error)+(error.code?" (código "+error.code+")":""),"err");alert("No se pudo guardar: "+(error.message||error))}
   else{
-    aviso($("msg"),"✅ ¡Reserva hecha, "+nombre+"! Recógela a las "+$("hora").value+".","ok");
+    aviso($("msg"),"✅ ¡Reserva hecha, "+nombre+"! Recógela a las "+$("hora").value+".","ok");alert("✅ Reserva hecha. Recógela a las "+$("hora").value);
     MENU.forEach(m=>cart[m.id]=0);document.querySelectorAll(".q span").forEach(s=>s.textContent="0");total();$("nombre").value="";
   }
   $("go").disabled=false;
