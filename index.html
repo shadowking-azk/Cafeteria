@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Cafetería del cole · Reservas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#fbf7f1;--card:#fff;--tx:#2b2118;--mut:#7a6a5a;--ac:#c4571a;--acx:#fff;--bd:#e8dccd;--ok:#2e7d4f}
+@media (prefers-color-scheme:dark){:root{--bg:#1d1812;--card:#292219;--tx:#f3ebe0;--mut:#b5a590;--ac:#e8803f;--acx:#1d1812;--bd:#3d3326;--ok:#6fcf97}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.4}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:1.5rem;margin:.2em 0}h2{font-size:1.05rem;margin:1.2em 0 .4em}
+.mut{color:var(--mut);font-size:.9rem}
+.tabs{display:flex;gap:8px;margin:12px 0}.tabs button{flex:1}
+button{font:inherit;cursor:pointer;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;padding:10px 14px}
+button.p{background:var(--ac);color:var(--acx);border-color:var(--ac);font-weight:600}
+button.on{border-color:var(--ac);color:var(--ac);font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}
+.it{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;margin:8px 0}
+.it b{display:block}.it small{color:var(--mut)}
+.q{display:flex;align-items:center;gap:8px}
+.q button{width:36px;height:36px;padding:0;font-size:1.2rem}
+.q span{min-width:1.2em;text-align:center}
+input,select{font:inherit;width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);margin:4px 0}
+.bar{position:sticky;bottom:0;background:var(--bg);padding:12px 0;border-top:1px solid var(--bd);margin-top:16px}
+.tot{display:flex;justify-content:space-between;font-weight:700;margin-bottom:8px}
+.msg{padding:12px;border-radius:10px;margin:10px 0;background:var(--card);border:1px solid var(--bd)}
+.ok{border-color:var(--ok);color:var(--ok)}.err{border-color:#c0392b;color:#c0392b}
+.done{opacity:.55}
+.row{display:flex;gap:8px;margin-top:8px}.row button{flex:1;padding:8px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>🥪 Cafetería del cole</h1>
+<p class="mut">Reserva tu bocadillo o combo y recógelo a la hora indicada.</p>
+<div class="tabs"><button class="on" id="t1">Reservar</button><button id="t2">Personal</button></div>
+
+<section id="v1">
+  <div id="menu"></div>
+  <h2>Tu nombre</h2>
+  <input id="nombre" maxlength="60" placeholder="Nombre y curso (ej. Lucía, 3ºB)" autocomplete="name">
+  <div id="slotWrap"><h2>Hora de recogida</h2><select id="hora"></select></div>
+  <div id="msg"></div>
+  <div class="bar"><div class="tot"><span>Total</span><span id="tot">0,00 €</span></div><button class="p" id="go" style="width:100%">Reservar</button></div>
+</section>
+
+<section id="v2" class="hide">
+  <div id="login">
+    <h2>Acceso del personal</h2>
+    <input id="email" type="email" placeholder="Correo" autocomplete="username">
+    <input id="pass" type="password" placeholder="Contraseña" autocomplete="current-password">
+    <div id="lmsg"></div>
+    <button class="p" id="entrar" style="width:100%;margin-top:6px">Entrar</button>
+  </div>
+  <div id="panel" class="hide">
+    <div class="row"><button id="refrescar">↻ Actualizar</button><button id="salir">Cerrar sesión</button></div>
+    <div id="lista" class="mut">Cargando…</div>
+  </div>
+</section>
+</main>
+
+<script>
+// ===== CONFIGURACIÓN (edita aquí) =====
+const SUPABASE_URL = "https://pwcsfaycxnzbjacfkiuf.supabase.co/rest/v1/";
+const SUPABASE_KEY = "sb_publishable_hyeTr5MP6hfFvyTe0yWfNw_xuoRYCDE";
+const HORAS = ["11:00 (recreo)"];   // con una sola hora no se muestra selector
+const MENU = [
+  {id:"b1",cat:"Bocadillos",n:"Jamón serrano",p:2.50},
+  {id:"b2",cat:"Bocadillos",n:"Tortilla de patata",p:2.50},
+  {id:"b3",cat:"Bocadillos",n:"Queso",p:2.00},
+  {id:"b4",cat:"Bocadillos",n:"Jamón y queso",p:2.50},
+  {id:"b5",cat:"Bocadillos",n:"Lomo con queso",p:3.00},
+  {id:"d1",cat:"Bebidas",n:"Agua",p:1.00},
+  {id:"d2",cat:"Bebidas",n:"Zumo",p:1.20},
+  {id:"d3",cat:"Bebidas",n:"Batido de chocolate",p:1.30},
+  {id:"c1",cat:"Combos (bocadillo + bebida)",n:"Combo jamón + zumo",p:3.40},
+  {id:"c2",cat:"Combos (bocadillo + bebida)",n:"Combo tortilla + agua",p:3.20},
+  {id:"c3",cat:"Combos (bocadillo + bebida)",n:"Combo lomo y queso + batido",p:4.00}
+];
+// =======================================
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $=id=>document.getElementById(id);
+const eur=n=>Number(n).toFixed(2).replace(".",",")+" €";
+const hoy=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const cart={};
+
+HORAS.forEach(h=>{const o=document.createElement("option");o.value=o.textContent=h;$("hora").appendChild(o)});
+if(HORAS.length===1){$("slotWrap").innerHTML='<h2>Hora de recogida</h2><div class="msg">'+HORAS[0]+'</div>'}
+
+let cat="";
+MENU.forEach(m=>{
+  if(m.cat!==cat){cat=m.cat;const h=document.createElement("h2");h.textContent=cat;$("menu").appendChild(h)}
+  const d=document.createElement("div");d.className="it";
+  const l=document.createElement("div");const b=document.createElement("b");b.textContent=m.n;
+  const s=document.createElement("small");s.textContent=eur(m.p);l.append(b,s);
+  const q=document.createElement("div");q.className="q";
+  const mi=document.createElement("button");mi.textContent="−";
+  const c=document.createElement("span");c.textContent="0";
+  const pl=document.createElement("button");pl.textContent="+";
+  mi.onclick=()=>cambiar(m.id,-1,c);pl.onclick=()=>cambiar(m.id,1,c);
+  q.append(mi,c,pl);d.append(l,q);$("menu").appendChild(d);
+});
+function cambiar(id,d,el){const n=Math.max(0,Math.min(10,(cart[id]||0)+d));cart[id]=n;el.textContent=n;total()}
+function total(){let t=0;MENU.forEach(m=>t+=(cart[m.id]||0)*m.p);$("tot").textContent=eur(t);return t}
+function aviso(dest,txt,cls){dest.innerHTML="";const d=document.createElement("div");d.className="msg "+cls;d.textContent=txt;dest.appendChild(d)}
+
+// ----- Reservar (cualquiera) -----
+$("go").onclick=async()=>{
+  const nombre=$("nombre").value.trim();
+  const items=MENU.filter(m=>cart[m.id]>0).map(m=>({id:m.id,nombre:m.n,cant:cart[m.id],precio:m.p}));
+  if(!nombre){aviso($("msg"),"Escribe tu nombre para reservar.","err");return}
+  if(!items.length){aviso($("msg"),"Elige al menos un bocadillo, bebida o combo.","err");return}
+  $("go").disabled=true;
+  const {error}=await sb.from("reservas").insert({nombre,items,total:Math.round(total()*100)/100,hora:$("hora").value});
+  if(error){aviso($("msg"),"No se pudo guardar la reserva. Inténtalo de nuevo.","err")}
+  else{
+    aviso($("msg"),"✅ ¡Reserva hecha, "+nombre+"! Recógela a las "+$("hora").value+".","ok");
+    MENU.forEach(m=>cart[m.id]=0);document.querySelectorAll(".q span").forEach(s=>s.textContent="0");total();$("nombre").value="";
+  }
+  $("go").disabled=false;
+};
+
+// ----- Pestañas -----
+function tab(n){$("v1").classList.toggle("hide",n!==1);$("v2").classList.toggle("hide",n!==2);$("t1").classList.toggle("on",n===1);$("t2").classList.toggle("on",n===2)}
+$("t1").onclick=()=>tab(1);$("t2").onclick=()=>tab(2);
+
+// ----- Personal (con inicio de sesión) -----
+let timer=null;
+async function estado(){
+  const {data}=await sb.auth.getSession();
+  const dentro=!!data.session;
+  $("login").classList.toggle("hide",dentro);$("panel").classList.toggle("hide",!dentro);
+  clearInterval(timer);
+  if(dentro){cargar();timer=setInterval(cargar,20000)}
+}
+$("entrar").onclick=async()=>{
+  const {error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("pass").value});
+  if(error)aviso($("lmsg"),"Correo o contraseña incorrectos.","err");else{$("pass").value="";$("lmsg").innerHTML="";estado()}
+};
+$("salir").onclick=async()=>{await sb.auth.signOut();estado()};
+$("refrescar").onclick=cargar;
+
+async function cargar(){
+  const {data,error}=await sb.from("reservas").select("*").eq("fecha",hoy()).order("creado");
+  const L=$("lista");L.innerHTML="";
+  if(error){L.textContent="No se pudieron cargar las reservas.";return}
+  if(!data.length){L.textContent="Aún no hay reservas hoy.";return}
+  const tot={};data.forEach(r=>r.items.forEach(i=>tot[i.nombre]=(tot[i.nombre]||0)+i.cant));
+  const rs=document.createElement("div");rs.className="msg";
+  rs.textContent="A preparar: "+Object.entries(tot).map(([k,v])=>v+"× "+k).join(" · ");L.appendChild(rs);
+  data.forEach(r=>{
+    const c=document.createElement("div");c.className="it"+(r.estado==="entregado"?" done":"");c.style.display="block";
+    const b=document.createElement("b");b.textContent=r.nombre+" · "+r.hora;
+    const s=document.createElement("div");s.textContent=r.items.map(i=>i.cant+"× "+i.nombre).join(", ")+" — "+eur(r.total);
+    const row=document.createElement("div");row.className="row";
+    const e=document.createElement("button");e.textContent=r.estado==="entregado"?"Marcar pendiente":"✔ Entregado";
+    e.onclick=async()=>{await sb.from("reservas").update({estado:r.estado==="entregado"?"pendiente":"entregado"}).eq("id",r.id);cargar()};
+    const x=document.createElement("button");x.textContent="Borrar";
+    x.onclick=async()=>{if(x.dataset.s){await sb.from("reservas").delete().eq("id",r.id);cargar()}else{x.dataset.s=1;x.textContent="¿Seguro?"}};
+    row.append(e,x);c.append(b,s,row);L.appendChild(c);
+  });
+}
+estado();
+</script>
+</body>
+</html>
